@@ -1,17 +1,5 @@
 import type { AnyLevelConfig, Difficulty, GameType } from './types'
-
-// Deterministic seeded random
-function seededRng(seed: number) {
-  let s = seed
-  return () => {
-    s = (s * 1664525 + 1013904223) & 0xffffffff
-    return (s >>> 0) / 0xffffffff
-  }
-}
-
-function rngPick<T>(rng: () => number, arr: T[]): T {
-  return arr[Math.floor(rng() * arr.length)]
-}
+import { seededRng, rngPick } from '@/utils/rng'
 
 function getDifficulty(id: number): Difficulty {
   if (id <= 150) return 'easy'

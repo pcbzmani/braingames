@@ -2,8 +2,10 @@ import { useState, useCallback } from 'react'
 import { HomeScreen } from '@/components/HomeScreen'
 import { LevelMap } from '@/components/LevelMap'
 import { GameScreen } from '@/components/GameScreen'
+import { SoundToggle } from '@/components/SoundToggle'
 import { getLevel } from '@/levels/generator'
 import { loadProgress, completeLevel, resetProgress } from '@/store/progress'
+import { isMuted, toggleMuted } from '@/utils/sounds'
 
 type Screen = 'home' | 'map' | 'game'
 
@@ -11,6 +13,11 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
   const [progress, setProgress] = useState(loadProgress)
   const [currentLevelId, setCurrentLevelId] = useState(1)
+  const [muted, setMuted] = useState(isMuted)
+
+  const handleToggleMute = useCallback(() => {
+    setMuted(toggleMuted())
+  }, [])
 
   const goToLevel = useCallback((id: number) => {
     setCurrentLevelId(id)
@@ -50,6 +57,8 @@ export default function App() {
         {screen === 'home' && (
           <HomeScreen
             progress={progress}
+            muted={muted}
+            onToggleMute={handleToggleMute}
             onPlay={() => goToLevel(progress.unlockedLevel)}
             onMap={() => setScreen('map')}
             onReset={handleReset}
@@ -58,9 +67,16 @@ export default function App() {
         {screen === 'map' && (
           <div className="flex flex-col h-full">
             <div className="flex items-center gap-3 p-4 border-b border-white/10">
-              <button onClick={() => setScreen('home')} className="text-white/60 hover:text-white text-xl">←</button>
+              <button
+                type="button"
+                onClick={() => setScreen('home')}
+                aria-label="Back to home"
+                className="text-white/60 hover:text-white text-xl w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+              >
+                ←
+              </button>
               <h2 className="font-display font-bold text-gradient flex-1 text-center">Level Map</h2>
-              <div className="w-6" />
+              <SoundToggle muted={muted} onToggle={handleToggleMute} />
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               <LevelMap progress={progress} onSelectLevel={goToLevel} />
@@ -71,6 +87,8 @@ export default function App() {
           <GameScreen
             key={currentLevelId}
             config={config}
+            muted={muted}
+            onToggleMute={handleToggleMute}
             onFinish={handleFinish}
             onBack={() => setScreen('map')}
             onNext={goNext}

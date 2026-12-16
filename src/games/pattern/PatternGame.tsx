@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { PatternConfig } from '@/levels/types'
 import { generatePattern, COLOR_CLASS, type PatternCell } from './engine'
 import { useTimer } from '@/hooks/useTimer'
@@ -10,7 +10,7 @@ interface Props {
   onComplete: (stars: number, timeMs: number) => void
 }
 
-function Cell({ cell, size = 'md' }: { cell: PatternCell; size?: 'sm' | 'md' }) {
+function Cell({ cell }: { cell: PatternCell }) {
   const sizeClass = cell.size === 'sm' ? 'text-lg' : cell.size === 'md' ? 'text-2xl' : 'text-3xl'
   return (
     <span className={`${sizeClass} ${COLOR_CLASS[cell.color]} leading-none`}>
@@ -20,22 +20,50 @@ function Cell({ cell, size = 'md' }: { cell: PatternCell; size?: 'sm' | 'md' }) 
 }
 
 export function PatternGame({ config, onComplete }: Props) {
-  const puzzle = generatePattern(config.gridSize, config.choices, config.seed)
+  const puzzle = useMemo(
+    () => generatePattern(config.gridSize, config.choices, config.seed),
+    [config.gridSize, config.choices, config.seed]
+  )
   const [picked, setPicked] = useState<number | null>(null)
+  const timeoutRef = useRef<number | null>(null)
+  const finishedRef = useRef(false)
   const { elapsed, remaining, isExpired, start, stop } = useTimer(config.timeLimit)
 
-  useEffect(() => { start() }, [start])
   useEffect(() => {
-    if (isExpired) { stop(); onComplete(0, (config.timeLimit ?? 60) * 1000) }
+    start()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    }
+  }, [start])
+
+  useEffect(() => {
+    if (isExpired && !finishedRef.current) {
+      finishedRef.current = true
+      stop()
+      onComplete(0, (config.timeLimit ?? 60) * 1000)
+    }
   }, [isExpired, stop, onComplete, config.timeLimit])
 
   function pick(idx: number) {
-    if (picked !== null) return
+    if (picked !== null || finishedRef.current) return
+    finishedRef.current = true
+    stop()
     setPicked(idx)
     const isCorrect = idx === puzzle.correctIndex
-    if (isCorrect) playCorrect(); else playWrong()
-    const stars = !isCorrect ? 0 : elapsed <= config.starThresholds[1] ? 3 : elapsed <= config.starThresholds[0] ? 2 : 1
-    setTimeout(() => { stop(); onComplete(stars, elapsed * 1000) }, 800)
+    if (isCorrect) playCorrect()
+    else playWrong()
+    const finalElapsed = elapsed
+    const stars = !isCorrect
+      ? 0
+      : finalElapsed <= config.starThresholds[1]
+        ? 3
+        : finalElapsed <= config.starThresholds[0]
+          ? 2
+          : 1
+    timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null
+      onComplete(stars, finalElapsed * 1000)
+    }, 800)
   }
 
   return (

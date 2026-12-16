@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { MemoryConfig } from '@/levels/types'
 import { createBoard, isComplete, type MemCard } from './engine'
 import { TimerBar } from '@/components/TimerBar'
@@ -22,29 +22,43 @@ export function MemoryGame({ config, onComplete }: Props) {
   const [locked, setLocked] = useState(false)
   const [moves, setMoves] = useState(0)
   const [showAll, setShowAll] = useState(true)
+  const wrongSoundTimerRef = useRef<number | null>(null)
+  const resetFlipTimerRef = useRef<number | null>(null)
+  const finishedRef = useRef(false)
   const { elapsed, remaining, isExpired, start, stop } = useTimer(config.timeLimit)
 
   // Brief peek at all cards at start
   useEffect(() => {
-    const t = setTimeout(() => {
+    const t = window.setTimeout(() => {
       setShowAll(false)
       start()
     }, config.showTime)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+    }
   }, [config.showTime, start])
 
+  // Clear mismatch timers on unmount
   useEffect(() => {
-    if (isExpired) {
+    return () => {
+      if (wrongSoundTimerRef.current !== null) clearTimeout(wrongSoundTimerRef.current)
+      if (resetFlipTimerRef.current !== null) clearTimeout(resetFlipTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isExpired && !finishedRef.current) {
+      finishedRef.current = true
       stop()
       onComplete(0, (config.timeLimit ?? 60) * 1000)
     }
   }, [isExpired, stop, onComplete, config.timeLimit])
 
   const handleFlip = useCallback((idx: number) => {
-    if (locked || showAll || cards[idx].matched || cards[idx].flipped) return
+    if (locked || showAll || finishedRef.current || cards[idx].matched || cards[idx].flipped) return
     playFlip()
     const newFlipped = [...flipped, idx]
-    const newCards = cards.map((c, i) => i === idx ? { ...c, flipped: true } : c)
+    const newCards = cards.map((c, i) => (i === idx ? { ...c, flipped: true } : c))
     setCards(newCards)
 
     if (newFlipped.length === 2) {
@@ -60,14 +74,19 @@ export function MemoryGame({ config, onComplete }: Props) {
         setFlipped([])
         setLocked(false)
         if (isComplete(matched)) {
+          finishedRef.current = true
           stop()
           const stars = calcStars(elapsed, config.starThresholds)
           onComplete(stars, elapsed * 1000)
         }
       } else {
-        setTimeout(() => playWrong(), 400)
-        setTimeout(() => {
-          setCards(prev => prev.map((c, i) => i === a || i === b ? { ...c, flipped: false } : c))
+        wrongSoundTimerRef.current = window.setTimeout(() => {
+          wrongSoundTimerRef.current = null
+          playWrong()
+        }, 400)
+        resetFlipTimerRef.current = window.setTimeout(() => {
+          resetFlipTimerRef.current = null
+          setCards(prev => prev.map((c, i) => (i === a || i === b ? { ...c, flipped: false } : c)))
           setFlipped([])
           setLocked(false)
         }, 800)

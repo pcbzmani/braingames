@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { MathConfig } from '@/levels/types'
 import { generateQuestions } from './engine'
 import { useTimer } from '@/hooks/useTimer'
@@ -11,30 +11,57 @@ interface Props {
 }
 
 export function MathGame({ config, onComplete }: Props) {
-  const questions = generateQuestions(config.operation, config.questionCount, config.maxValue, config.seed)
+  const questions = useMemo(
+    () => generateQuestions(config.operation, config.questionCount, config.maxValue, config.seed),
+    [config.operation, config.questionCount, config.maxValue, config.seed]
+  )
   const [current, setCurrent] = useState(0)
   const [score, setScore] = useState(0)
   const [answered, setAnswered] = useState<number | null>(null)
+  const timeoutRef = useRef<number | null>(null)
+  const finishedRef = useRef(false)
   const { elapsed, remaining, isExpired, start, stop } = useTimer(config.timeLimit)
 
-  useEffect(() => { start() }, [start])
   useEffect(() => {
-    if (isExpired) { stop(); onComplete(0, (config.timeLimit ?? 60) * 1000) }
+    start()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    }
+  }, [start])
+
+  useEffect(() => {
+    if (isExpired && !finishedRef.current) {
+      finishedRef.current = true
+      stop()
+      onComplete(0, (config.timeLimit ?? 60) * 1000)
+    }
   }, [isExpired, stop, onComplete, config.timeLimit])
 
   function pick(choice: number) {
-    if (answered !== null) return
+    if (answered !== null || finishedRef.current) return
     setAnswered(choice)
     const isCorrect = choice === questions[current].answer
-    if (isCorrect) { playCorrect(); setScore(s => s + 1) } else { playWrong() }
+    if (isCorrect) {
+      playCorrect()
+      setScore(s => s + 1)
+    } else {
+      playWrong()
+    }
 
-    setTimeout(() => {
-      if (current + 1 >= questions.length) {
-        stop()
+    const isLast = current + 1 >= questions.length
+    const finalElapsed = elapsed
+    if (isLast) {
+      finishedRef.current = true
+      stop()
+    }
+
+    timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null
+      if (isLast) {
         const finalScore = score + (isCorrect ? 1 : 0)
         const pct = finalScore / questions.length
-        const stars = pct === 1 ? (elapsed <= config.starThresholds[1] ? 3 : 2) : pct >= 0.6 ? 1 : 0
-        onComplete(stars, elapsed * 1000)
+        const stars = pct === 1 ? (finalElapsed <= config.starThresholds[1] ? 3 : 2) : pct >= 0.6 ? 1 : 0
+        onComplete(stars, finalElapsed * 1000)
       } else {
         setCurrent(c => c + 1)
         setAnswered(null)
@@ -43,7 +70,6 @@ export function MathGame({ config, onComplete }: Props) {
   }
 
   const q = questions[current]
-  const progress = ((current) / questions.length) * 100
 
   return (
     <div className="flex flex-col items-center gap-6 w-full max-w-md mx-auto">

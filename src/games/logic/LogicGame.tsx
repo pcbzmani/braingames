@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { LogicConfig } from '@/levels/types'
 import { generateLogicPuzzle } from './engine'
 import { useTimer } from '@/hooks/useTimer'
@@ -11,29 +11,53 @@ interface Props {
 }
 
 export function LogicGame({ config, onComplete }: Props) {
-  const puzzle = generateLogicPuzzle(config.entityCount, config.clueCount, config.seed)
+  const puzzle = useMemo(
+    () => generateLogicPuzzle(config.entityCount, config.clueCount, config.seed),
+    [config.entityCount, config.clueCount, config.seed]
+  )
   const [picked, setPicked] = useState<string | null>(null)
+  const timeoutRef = useRef<number | null>(null)
+  const finishedRef = useRef(false)
   const { elapsed, remaining, isExpired, start, stop } = useTimer(config.timeLimit)
 
-  useEffect(() => { start() }, [start])
   useEffect(() => {
-    if (isExpired) { stop(); onComplete(0, (config.timeLimit ?? 60) * 1000) }
+    start()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    }
+  }, [start])
+
+  useEffect(() => {
+    if (isExpired && !finishedRef.current) {
+      finishedRef.current = true
+      stop()
+      onComplete(0, (config.timeLimit ?? 60) * 1000)
+    }
   }, [isExpired, stop, onComplete, config.timeLimit])
 
-  function pick(item: string) {
-    if (picked !== null) return
-    setPicked(item)
-    const questionName = puzzle.question.match(/does (\w+) have/)?.[1] ?? ''
-    const isCorrect = puzzle.solution[questionName] === item
-    if (isCorrect) playCorrect(); else playWrong()
-    const stars = !isCorrect ? 0 : elapsed <= config.starThresholds[1] ? 3 : elapsed <= config.starThresholds[0] ? 2 : 1
-    setTimeout(() => { stop(); onComplete(stars, elapsed * 1000) }, 900)
-  }
+  const correctItem = puzzle.solution[puzzle.questionEntity]
 
-  const correctItem = (() => {
-    const name = puzzle.question.match(/does (\w+) have/)?.[1] ?? ''
-    return puzzle.solution[name]
-  })()
+  function pick(item: string) {
+    if (picked !== null || finishedRef.current) return
+    finishedRef.current = true
+    stop()
+    setPicked(item)
+    const isCorrect = correctItem === item
+    if (isCorrect) playCorrect()
+    else playWrong()
+    const finalElapsed = elapsed
+    const stars = !isCorrect
+      ? 0
+      : finalElapsed <= config.starThresholds[1]
+        ? 3
+        : finalElapsed <= config.starThresholds[0]
+          ? 2
+          : 1
+    timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null
+      onComplete(stars, finalElapsed * 1000)
+    }, 900)
+  }
 
   return (
     <div className="flex flex-col items-center gap-5 w-full max-w-md mx-auto">

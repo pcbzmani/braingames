@@ -28,7 +28,11 @@ export function loadProgress(): Progress {
 }
 
 export function saveProgress(p: Progress): void {
-  localStorage.setItem(KEY, JSON.stringify(p))
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p))
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
 }
 
 export function completeLevel(levelId: number, stars: number, timeMs: number): Progress {
@@ -58,17 +62,26 @@ export function getStars(levelId: number): number {
 }
 
 export function resetProgress(): void {
-  localStorage.removeItem(KEY)
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function getProgressStats(): { completed: number; totalStars: number; maxStreak: number } {
   const p = loadProgress()
   const completed = Object.keys(p.completedLevels).length
   // Calculate max consecutive streak
-  let maxStreak = 0, streak = 0
+  let maxStreak = 0
+  let streak = 0
   for (let i = 1; i <= TOTAL_LEVELS; i++) {
-    if (p.completedLevels[i]) { streak++; maxStreak = Math.max(maxStreak, streak) }
-    else streak = 0
+    if (p.completedLevels[i]) {
+      streak++
+      maxStreak = Math.max(maxStreak, streak)
+    } else {
+      streak = 0
+    }
   }
   return { completed, totalStars: p.totalStars, maxStreak }
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { Progress } from '@/store/progress'
-import { StarRating } from './StarRating'
 import { getAllLevels } from '@/levels/generator'
 
 interface Props {

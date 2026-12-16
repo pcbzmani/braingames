@@ -4,5 +4,8 @@ dist/
 .env.*
 !.env.example
 *.local
+*.local.json
+.claude/
+CLAUDE.md
 .DS_Store
 Thumbs.db

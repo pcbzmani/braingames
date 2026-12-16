@@ -1,5 +1,7 @@
 // Visual pattern: fill in the missing cell in an NxN grid
 
+import { seededRng, rngPick, shuffle } from '@/utils/rng'
+
 export type Shape = '●' | '■' | '▲' | '★' | '◆' | '♥' | '⬡' | '+'
 export type Color = 'purple' | 'cyan' | 'gold' | 'green' | 'red' | 'white'
 
@@ -21,15 +23,6 @@ const SHAPES: Shape[] = ['●', '■', '▲', '★', '◆', '♥', '⬡', '+']
 const COLORS: Color[] = ['purple', 'cyan', 'gold', 'green', 'red', 'white']
 const SIZES: ('sm' | 'md' | 'lg')[] = ['sm', 'md', 'lg']
 
-function seededRng(seed: number) {
-  let s = seed
-  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff }
-}
-
-function rngPick<T>(rng: () => number, arr: T[]): T {
-  return arr[Math.floor(rng() * arr.length)]
-}
-
 export function generatePattern(gridSize: number, choiceCount: number, seed: number): PatternPuzzle {
   const rng = seededRng(seed)
 
@@ -46,7 +39,6 @@ export function generatePattern(gridSize: number, choiceCount: number, seed: num
     }))
   )
 
-  // Pick a random cell to hide (not top-left)
   const missingRow = Math.floor(rng() * gridSize)
   const missingCol = Math.floor(rng() * gridSize)
   const correct = grid[missingRow][missingCol]
@@ -64,12 +56,7 @@ export function generatePattern(gridSize: number, choiceCount: number, seed: num
     if (!isDup && !isCorrect) wrongs.push(candidate)
   }
 
-  const choices = [correct, ...wrongs]
-  // Shuffle
-  for (let i = choices.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[choices[i], choices[j]] = [choices[j], choices[i]]
-  }
+  const choices = shuffle([correct, ...wrongs], rng)
   const correctIndex = choices.indexOf(correct)
 
   const gridWithHole: (PatternCell | null)[][] = grid.map((row, r) =>

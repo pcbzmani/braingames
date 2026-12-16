@@ -1,19 +1,27 @@
 import type { Progress } from '@/store/progress'
+import { SoundToggle } from './SoundToggle'
 
 interface Props {
   progress: Progress
+  muted: boolean
+  onToggleMute: () => void
   onPlay: () => void
   onMap: () => void
   onReset: () => void
 }
 
-export function HomeScreen({ progress, onPlay, onMap, onReset }: Props) {
+export function HomeScreen({ progress, muted, onToggleMute, onPlay, onMap, onReset }: Props) {
   const completed = Object.keys(progress.completedLevels).length
   const pct = Math.round((completed / 500) * 100)
   const nextLevel = progress.unlockedLevel
 
   return (
-    <div className="flex flex-col items-center justify-center gap-8 p-6 min-h-screen text-center">
+    <div className="relative flex flex-col items-center justify-center gap-8 p-6 min-h-dvh text-center">
+      {/* Header controls */}
+      <div className="absolute top-4 right-4">
+        <SoundToggle muted={muted} onToggle={onToggleMute} />
+      </div>
+
       {/* Logo */}
       <div className="relative">
         <div className="absolute inset-0 blur-3xl bg-brand-purple/30 rounded-full" />
@@ -70,9 +78,21 @@ export function HomeScreen({ progress, onPlay, onMap, onReset }: Props) {
         <span className="text-red-400">● Hard 351–500</span>
       </div>
 
-      <button onClick={onReset} className="text-white/20 text-xs hover:text-white/40 transition-colors mt-4">
-        Reset Progress
-      </button>
+      <div className="flex flex-col items-center gap-2 mt-2">
+        <button onClick={onReset} className="text-white/25 text-xs hover:text-white/50 transition-colors">
+          Reset Progress
+        </button>
+        <footer className="text-white/30 text-xs">
+          <a
+            href="https://manikandanmuthiah.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-white/60 transition-colors"
+          >
+            Built by Manikandan Muthiah
+          </a>
+        </footer>
+      </div>
     </div>
   )
 }

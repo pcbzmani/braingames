@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { SequenceConfig } from '@/levels/types'
 import { generateSequence, getPatternLabel } from './engine'
 import { useTimer } from '@/hooks/useTimer'
@@ -11,29 +11,57 @@ interface Props {
 }
 
 export function SequenceGame({ config, onComplete }: Props) {
-  const seq = generateSequence(config.pattern, config.visibleCount + config.missingCount, config.seed)
+  const seq = useMemo(
+    () => generateSequence(config.pattern, config.visibleCount + config.missingCount, config.seed),
+    [config.pattern, config.visibleCount, config.missingCount, config.seed]
+  )
   const visible = seq.slice(0, config.visibleCount)
   const answers = seq.slice(config.visibleCount)
 
-  const [inputs, setInputs] = useState<string[]>(Array(config.missingCount).fill(''))
+  const [inputs, setInputs] = useState<string[]>(() => Array(config.missingCount).fill(''))
   const [checked, setChecked] = useState(false)
   const [correct, setCorrect] = useState<boolean[]>([])
+  const timeoutRef = useRef<number | null>(null)
+  const finishedRef = useRef(false)
   const { elapsed, remaining, isExpired, start, stop } = useTimer(config.timeLimit)
 
-  useEffect(() => { start() }, [start])
   useEffect(() => {
-    if (isExpired) { stop(); onComplete(0, (config.timeLimit ?? 60) * 1000) }
+    start()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    }
+  }, [start])
+
+  useEffect(() => {
+    if (isExpired && !finishedRef.current) {
+      finishedRef.current = true
+      stop()
+      onComplete(0, (config.timeLimit ?? 60) * 1000)
+    }
   }, [isExpired, stop, onComplete, config.timeLimit])
 
   function submit() {
+    if (checked || finishedRef.current || inputs.some(v => v.trim() === '')) return
+    finishedRef.current = true
     stop()
-    const results = answers.map((ans, i) => parseInt(inputs[i]) === ans)
+    const results = answers.map((ans, i) => parseInt(inputs[i], 10) === ans)
     setCorrect(results)
     setChecked(true)
     const allCorrect = results.every(Boolean)
-    if (allCorrect) playCorrect(); else playWrong()
-    const stars = !allCorrect ? 0 : elapsed <= config.starThresholds[1] ? 3 : elapsed <= config.starThresholds[0] ? 2 : 1
-    setTimeout(() => onComplete(stars, elapsed * 1000), 1200)
+    if (allCorrect) playCorrect()
+    else playWrong()
+    const finalElapsed = elapsed
+    const stars = !allCorrect
+      ? 0
+      : finalElapsed <= config.starThresholds[1]
+        ? 3
+        : finalElapsed <= config.starThresholds[0]
+          ? 2
+          : 1
+    timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null
+      onComplete(stars, finalElapsed * 1000)
+    }, 1200)
   }
 
   return (
@@ -56,13 +84,17 @@ export function SequenceGame({ config, onComplete }: Props) {
           <input
             key={i}
             type="number"
+            aria-label={`Missing number ${i + 1}`}
             value={val}
             onChange={e => {
-              const next = [...inputs]; next[i] = e.target.value; setInputs(next)
+              const next = [...inputs]
+              next[i] = e.target.value
+              setInputs(next)
             }}
+            onKeyDown={e => e.key === 'Enter' && !inputs.some(v => v.trim() === '') && submit()}
             disabled={checked}
             className={`
-              w-16 h-14 text-center text-xl font-bold rounded-xl border outline-none
+              min-w-[4.5rem] w-20 px-2 h-14 text-center text-xl font-bold rounded-xl border outline-none
               bg-brand-card transition-colors
               ${checked
                 ? correct[i]
@@ -78,7 +110,7 @@ export function SequenceGame({ config, onComplete }: Props) {
         <button
           className="btn-primary"
           onClick={submit}
-          disabled={inputs.some(v => v === '')}
+          disabled={inputs.some(v => v.trim() === '')}
         >
           Check Answer
         </button>

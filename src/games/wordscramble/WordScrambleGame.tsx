@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { WordScrambleConfig } from '@/levels/types'
 import { generateScrambles } from './engine'
 import { useTimer } from '@/hooks/useTimer'
@@ -11,33 +11,62 @@ interface Props {
 }
 
 export function WordScrambleGame({ config, onComplete }: Props) {
-  const words = generateScrambles(config.category, config.wordCount, config.seed)
+  const words = useMemo(
+    () => generateScrambles(config.category, config.wordCount, config.seed),
+    [config.category, config.wordCount, config.seed]
+  )
   const [current, setCurrent] = useState(0)
   const [input, setInput] = useState('')
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null)
   const [score, setScore] = useState(0)
   const [showHint, setShowHint] = useState(false)
+  const timeoutRef = useRef<number | null>(null)
+  const finishedRef = useRef(false)
   const { elapsed, remaining, isExpired, start, stop } = useTimer(config.timeLimit)
 
-  useEffect(() => { start() }, [start])
   useEffect(() => {
-    if (isExpired) { stop(); onComplete(0, (config.timeLimit ?? 60) * 1000) }
+    start()
+    return () => {
+      if (timeoutRef.current !== null) clearTimeout(timeoutRef.current)
+    }
+  }, [start])
+
+  useEffect(() => {
+    if (isExpired && !finishedRef.current) {
+      finishedRef.current = true
+      stop()
+      onComplete(0, (config.timeLimit ?? 60) * 1000)
+    }
   }, [isExpired, stop, onComplete, config.timeLimit])
 
   function submit() {
+    if (feedback !== null || finishedRef.current || !input.trim()) return
     const isCorrect = input.trim().toLowerCase() === words[current].original.toLowerCase()
     setFeedback(isCorrect ? 'correct' : 'wrong')
-    if (isCorrect) { playCorrect(); setScore(s => s + 1) } else { playWrong() }
-    setTimeout(() => {
+    if (isCorrect) {
+      playCorrect()
+      setScore(s => s + 1)
+    } else {
+      playWrong()
+    }
+
+    const isLast = current + 1 >= words.length
+    const finalElapsed = elapsed
+    if (isLast) {
+      finishedRef.current = true
+      stop()
+    }
+
+    timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null
       setFeedback(null)
       setInput('')
       setShowHint(false)
-      if (current + 1 >= words.length) {
-        stop()
+      if (isLast) {
         const finalScore = score + (isCorrect ? 1 : 0)
         const pct = finalScore / words.length
-        const stars = pct === 1 ? (elapsed <= config.starThresholds[1] ? 3 : 2) : pct >= 0.6 ? 1 : 0
-        onComplete(stars, elapsed * 1000)
+        const stars = pct === 1 ? (finalElapsed <= config.starThresholds[1] ? 3 : 2) : pct >= 0.6 ? 1 : 0
+        onComplete(stars, finalElapsed * 1000)
       } else {
         setCurrent(c => c + 1)
       }
@@ -75,8 +104,9 @@ export function WordScrambleGame({ config, onComplete }: Props) {
         type="text"
         value={input}
         onChange={e => setInput(e.target.value)}
-        onKeyDown={e => e.key === 'Enter' && input && submit()}
+        onKeyDown={e => e.key === 'Enter' && input.trim() && feedback === null && submit()}
         placeholder="Type your answer…"
+        disabled={feedback !== null}
         className={`
           w-full p-4 text-center text-xl rounded-xl outline-none border bg-brand-card
           transition-colors font-body
@@ -90,7 +120,7 @@ export function WordScrambleGame({ config, onComplete }: Props) {
         <button className="btn-ghost flex-1 text-sm" onClick={() => setShowHint(true)}>
           💡 Hint
         </button>
-        <button className="btn-primary flex-1" onClick={submit} disabled={!input}>
+        <button className="btn-primary flex-1" onClick={submit} disabled={!input.trim() || feedback !== null}>
           Submit
         </button>
       </div>

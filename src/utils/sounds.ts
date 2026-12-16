@@ -1,11 +1,51 @@
 // Web Audio API sound engine — no external files, zero bundle cost
 
-let ctx: AudioContext | null = null
+const MUTE_KEY = 'braingames_muted'
 
-function getCtx(): AudioContext {
-  if (!ctx) ctx = new AudioContext()
-  if (ctx.state === 'suspended') ctx.resume()
-  return ctx
+let ctx: AudioContext | null = null
+let mutedCache: boolean | null = null
+
+export function isMuted(): boolean {
+  if (mutedCache !== null) return mutedCache
+  try {
+    mutedCache = localStorage.getItem(MUTE_KEY) === 'true'
+  } catch {
+    mutedCache = false
+  }
+  return mutedCache
+}
+
+export function setMuted(muted: boolean): void {
+  mutedCache = muted
+  try {
+    localStorage.setItem(MUTE_KEY, String(muted))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function toggleMuted(): boolean {
+  const next = !isMuted()
+  setMuted(next)
+  return next
+}
+
+function getCtx(): AudioContext | null {
+  try {
+    if (!ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!AudioCtx) return null
+      ctx = new AudioCtx()
+    }
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {})
+    }
+    return ctx
+  } catch {
+    return null
+  }
 }
 
 function tone(
@@ -15,18 +55,24 @@ function tone(
   gainVal = 0.3,
   startOffset = 0
 ) {
-  const ac = getCtx()
-  const osc = ac.createOscillator()
-  const gain = ac.createGain()
-  osc.connect(gain)
-  gain.connect(ac.destination)
-  osc.type = type
-  osc.frequency.setValueAtTime(freq, ac.currentTime + startOffset)
-  gain.gain.setValueAtTime(0, ac.currentTime + startOffset)
-  gain.gain.linearRampToValueAtTime(gainVal, ac.currentTime + startOffset + 0.01)
-  gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + startOffset + duration)
-  osc.start(ac.currentTime + startOffset)
-  osc.stop(ac.currentTime + startOffset + duration + 0.05)
+  if (isMuted()) return
+  try {
+    const ac = getCtx()
+    if (!ac) return
+    const osc = ac.createOscillator()
+    const gain = ac.createGain()
+    osc.connect(gain)
+    gain.connect(ac.destination)
+    osc.type = type
+    osc.frequency.setValueAtTime(freq, ac.currentTime + startOffset)
+    gain.gain.setValueAtTime(0, ac.currentTime + startOffset)
+    gain.gain.linearRampToValueAtTime(gainVal, ac.currentTime + startOffset + 0.01)
+    gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + startOffset + duration)
+    osc.start(ac.currentTime + startOffset)
+    osc.stop(ac.currentTime + startOffset + duration + 0.05)
+  } catch {
+    // Audio playback failure should never interrupt gameplay
+  }
 }
 
 export function playFlip() {

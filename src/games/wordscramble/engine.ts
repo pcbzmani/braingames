@@ -1,3 +1,5 @@
+import { seededRng, shuffle } from '@/utils/rng'
+
 const WORD_BANK: Record<string, string[]> = {
   animals: ['elephant', 'giraffe', 'dolphin', 'penguin', 'cheetah', 'gorilla', 'leopard', 'flamingo',
             'crocodile', 'kangaroo', 'octopus', 'hamster', 'panther', 'buffalo', 'peacock', 'lobster',
@@ -18,18 +20,8 @@ const WORD_BANK: Record<string, string[]> = {
              'saffron', 'cardamom', 'nutmeg', 'vanilla', 'coconut', 'mango', 'papaya', 'guava'],
 }
 
-function seededRng(seed: number) {
-  let s = seed
-  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff }
-}
-
 function scramble(word: string, rng: () => number): string {
-  const arr = word.split('')
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[arr[i], arr[j]] = [arr[j], arr[i]]
-  }
-  // Ensure it's actually different
+  const arr = shuffle(word.split(''), rng)
   const result = arr.join('')
   return result === word ? arr.reverse().join('') : result
 }
@@ -43,8 +35,7 @@ export interface ScrambledWord {
 export function generateScrambles(category: string, count: number, seed: number): ScrambledWord[] {
   const rng = seededRng(seed)
   const bank = WORD_BANK[category] ?? WORD_BANK.animals
-  // Pick `count` unique words
-  const pool = [...bank].sort(() => rng() - 0.5).slice(0, count)
+  const pool = shuffle(bank, rng).slice(0, count)
   return pool.map(word => ({
     original: word,
     scrambled: scramble(word, rng),

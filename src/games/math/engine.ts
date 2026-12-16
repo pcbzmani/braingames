@@ -1,4 +1,5 @@
 import type { MathOp } from '@/levels/types'
+import { seededRng, shuffle } from '@/utils/rng'
 
 export interface MathQuestion {
   a: number
@@ -9,13 +10,10 @@ export interface MathQuestion {
   choices: number[]
 }
 
-function seededRng(seed: number) {
-  let s = seed
-  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff }
-}
-
 function makeQuestion(op: '+' | '-' | '×' | '÷', maxVal: number, rng: () => number): MathQuestion {
-  let a: number, b: number, answer: number
+  let a: number
+  let b: number
+  let answer: number
 
   if (op === '+') {
     a = Math.floor(rng() * maxVal) + 1
@@ -23,7 +21,7 @@ function makeQuestion(op: '+' | '-' | '×' | '÷', maxVal: number, rng: () => nu
     answer = a + b
   } else if (op === '-') {
     a = Math.floor(rng() * maxVal) + 1
-    b = Math.floor(rng() * a) + 1  // ensure positive result
+    b = Math.floor(rng() * a) + 1 // ensure non-negative result (can be 0)
     answer = a - b
   } else if (op === '×') {
     const half = Math.ceil(Math.sqrt(maxVal))
@@ -36,20 +34,27 @@ function makeQuestion(op: '+' | '-' | '×' | '÷', maxVal: number, rng: () => nu
     a = b * answer
   }
 
-  // Wrong choices — near the right answer
-  const offsets = [-3, -2, -1, 1, 2, 3, 4, 5, -4, -5]
-  const wrong: Set<number> = new Set()
-  for (const off of offsets) {
-    const w = answer + off
-    if (w > 0 && w !== answer) wrong.add(w)
-    if (wrong.size >= 3) break
+  // Symmetric distractor pool around `answer`, shuffled with rng so `answer` isn't biased to be largest
+  const symmetricOffsets = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]
+  const candidates = shuffle(symmetricOffsets, rng)
+    .map(off => answer + off)
+    .filter(w => w >= 0 && w !== answer)
+
+  const wrong: number[] = []
+  for (const w of candidates) {
+    if (!wrong.includes(w)) wrong.push(w)
+    if (wrong.length >= 3) break
   }
-  const choices = [answer, ...Array.from(wrong).slice(0, 3)]
-  // Shuffle choices
-  for (let i = choices.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[choices[i], choices[j]] = [choices[j], choices[i]]
+
+  // Fallback for edge cases (ensures 3 distinct non-negative distractors even if answer === 0)
+  let fallback = 1
+  while (wrong.length < 3) {
+    const w = answer + fallback
+    if (w >= 0 && w !== answer && !wrong.includes(w)) wrong.push(w)
+    fallback++
   }
+
+  const choices = shuffle([answer, ...wrong], rng)
 
   return { a, b, op, answer, display: `${a} ${op} ${b} = ?`, choices }
 }

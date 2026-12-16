@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { playLevelComplete, playMilestone } from '@/utils/sounds'
 
 interface Props {
@@ -44,34 +44,66 @@ const RATING_LABELS = [
   { label: 'Perfect', color: 'text-yellow-400' },
 ]
 
+const CONFETTI_COLORS = ['#6C3CE1', '#00E5FF', '#FFD700', '#00E676', '#FF5252']
+
 export function GameResult({ stars, levelId, timeMs, onNext, onRetry, onHome, isLastLevel }: Props) {
   const [visibleStars, setVisibleStars] = useState(0)
   const [showContent, setShowContent] = useState(false)
+  const milestoneTimerRef = useRef<number | null>(null)
+  const contentTimerRef = useRef<number | null>(null)
+
   const milestone = getMilestone(levelId)
   const isMilestone = milestone !== null && stars > 0
 
-  useEffect(() => {
-    // Play sound immediately
-    playLevelComplete(stars)
-    if (isMilestone) setTimeout(() => playMilestone(), 700)
+  const confettiParticles = useMemo(
+    () =>
+      Array.from({ length: 20 }, (_, i) => ({
+        id: i,
+        left: `${5 + i * 4.5}%`,
+        top: `${((i * 17 + levelId * 13) % 38) + 2}%`,
+        background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        animationDelay: `${i * 0.1}s`,
+        animationDuration: `${2 + (i % 3)}s`,
+      })),
+    [levelId]
+  )
 
-    // Animate stars in one by one
+  useEffect(() => {
+    playLevelComplete(stars)
+    if (isMilestone) {
+      milestoneTimerRef.current = window.setTimeout(() => {
+        milestoneTimerRef.current = null
+        playMilestone()
+      }, 700)
+    }
+
+    if (stars === 0) {
+      setVisibleStars(0)
+      setShowContent(true)
+      return () => {
+        if (milestoneTimerRef.current !== null) clearTimeout(milestoneTimerRef.current)
+      }
+    }
+
     let i = 0
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       i++
       setVisibleStars(i)
       if (i >= stars) {
         clearInterval(interval)
-        setTimeout(() => setShowContent(true), 200)
+        contentTimerRef.current = window.setTimeout(() => {
+          contentTimerRef.current = null
+          setShowContent(true)
+        }, 200)
       }
     }, 220)
-    if (stars === 0) {
-      setVisibleStars(0)
-      setShowContent(true)
+
+    return () => {
       clearInterval(interval)
+      if (milestoneTimerRef.current !== null) clearTimeout(milestoneTimerRef.current)
+      if (contentTimerRef.current !== null) clearTimeout(contentTimerRef.current)
     }
-    return () => clearInterval(interval)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stars, isMilestone])
 
   const emoji = stars === 0 ? '😤' : stars === 1 ? '😊' : stars === 2 ? '🎉' : '🏆'
 
@@ -81,16 +113,16 @@ export function GameResult({ stars, levelId, timeMs, onNext, onRetry, onHome, is
       {/* Confetti particles for 3 stars */}
       {stars === 3 && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          {Array.from({ length: 20 }, (_, i) => (
+          {confettiParticles.map(p => (
             <div
-              key={i}
+              key={p.id}
               className="absolute w-2 h-2 rounded-full animate-float"
               style={{
-                left: `${5 + i * 4.5}%`,
-                top: `${Math.random() * 40}%`,
-                background: ['#6C3CE1','#00E5FF','#FFD700','#00E676','#FF5252'][i % 5],
-                animationDelay: `${i * 0.1}s`,
-                animationDuration: `${2 + (i % 3)}s`,
+                left: p.left,
+                top: p.top,
+                background: p.background,
+                animationDelay: p.animationDelay,
+                animationDuration: p.animationDuration,
               }}
             />
           ))}

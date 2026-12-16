@@ -7,9 +7,12 @@ import { WordScrambleGame } from '@/games/wordscramble/WordScrambleGame'
 import { PatternGame } from '@/games/pattern/PatternGame'
 import { LogicGame } from '@/games/logic/LogicGame'
 import { GameResult } from './GameResult'
+import { SoundToggle } from './SoundToggle'
 
 interface Props {
   config: AnyLevelConfig
+  muted: boolean
+  onToggleMute: () => void
   onFinish: (stars: number, timeMs: number) => void
   onBack: () => void
   onNext: () => void
@@ -21,7 +24,7 @@ const GAME_LABELS: Record<string, string> = {
   pattern: '🎨 Pattern', logic: '🧠 Logic',
 }
 
-export function GameScreen({ config, onFinish, onBack, onNext, isLastLevel }: Props) {
+export function GameScreen({ config, muted, onToggleMute, onFinish, onBack, onNext, isLastLevel }: Props) {
   const [result, setResult] = useState<{ stars: number; timeMs: number } | null>(null)
   const [key, setKey] = useState(0)  // remount game to retry
 
@@ -45,12 +48,19 @@ export function GameScreen({ config, onFinish, onBack, onNext, isLastLevel }: Pr
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="flex items-center gap-3 p-4 border-b border-white/10">
-        <button onClick={onBack} className="text-white/60 hover:text-white text-xl w-8">←</button>
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to level map"
+          className="text-white/60 hover:text-white text-xl w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+        >
+          ←
+        </button>
         <div className="flex-1 text-center">
           <p className="font-display font-bold text-gradient text-sm">{GAME_LABELS[config.type]}</p>
           <p className="text-white/40 text-xs">Level {config.id} · {config.difficulty}</p>
         </div>
-        <div className="w-8" />
+        <SoundToggle muted={muted} onToggle={onToggleMute} />
       </div>
       {/* Game content */}
       <div className="flex-1 overflow-y-auto p-4 flex flex-col justify-center">
